@@ -1,0 +1,30 @@
+name: Stage signed core delivery
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/core-release-staging.yml'
+permissions:
+  contents: write
+concurrency:
+  group: core-release-staging
+  cancel-in-progress: false
+jobs:
+  draft-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm repository and prepare draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GH_REPO" = "Mver2/V2-Tunnel-Releases"
+          if gh release view v0.8.7 --repo "$GH_REPO" --json isDraft,url,tagName; then
+            echo "Existing release is left untouched."
+          else
+            gh release create v0.8.7 --repo "$GH_REPO" --target main --draft --title "MVer2 Tunnel — core packs staging" --notes "Private draft only. Do not publish until corresponding source, notices, package signatures and Android runtime tests have been checked. The main application source is not included."
+            gh release view v0.8.7 --repo "$GH_REPO" --json isDraft,url,tagName
+          fi
