@@ -28,3 +28,29 @@ jobs:
             gh release create v0.8.7 --repo "$GH_REPO" --target main --draft --title "MVer2 Tunnel — core packs staging" --notes "Private draft only. Do not publish until corresponding source, notices, package signatures and Android runtime tests have been checked. The main application source is not included."
             gh release view v0.8.7 --repo "$GH_REPO" --json isDraft,url,tagName
           fi
+      - name: Verify draft attachment transfer without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GH_REPO" = "Mver2/V2-Tunnel-Releases"
+          test "$(gh release view v0.8.7 --repo "$GH_REPO" --json isDraft --jq '.isDraft')" = true
+          name=dot-core-draft-transport-check.txt
+          work="$(mktemp -d)"
+          cd "$work"
+          if gh release view v0.8.7 --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$name"; then
+            echo "Existing probe asset; refusing to overwrite"; exit 1
+          fi
+          gh api "repos/$GH_REPO/git/blobs/5e6ab7c358f981bdc4f2a1aa1cc547420a2ca70c" --jq .content | base64 -d > "$name"
+          printf '%s\n' 'MVer2 core release private draft transport check' > expected.txt
+          cmp expected.txt "$name"
+          uploaded=0
+          cleanup(){ if [ "$uploaded" = 1 ]; then gh release delete-asset v0.8.7 "$name" --repo "$GH_REPO" --yes; fi; }
+          trap cleanup EXIT
+          gh release upload v0.8.7 "$name" --repo "$GH_REPO"
+          uploaded=1
+          gh release download v0.8.7 --repo "$GH_REPO" --pattern "$name" --output downloaded.txt
+          cmp expected.txt downloaded.txt
+          echo "PASS: exact bytes uploaded to private draft and verified; temporary asset will be removed."
